@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as UseSuspenseQueryRouteImport } from './routes/useSuspenseQuery'
 import { Route as UseQueryRouteImport } from './routes/useQuery'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ReproFooRouteImport } from './routes/repro/foo'
+import { Route as ReproBarRouteImport } from './routes/repro/bar'
 import { Route as LoaderFetchQueryTypeRouteImport } from './routes/loader-fetchQuery/$type'
 
 const UseSuspenseQueryRoute = UseSuspenseQueryRouteImport.update({
@@ -29,6 +31,16 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReproFooRoute = ReproFooRouteImport.update({
+  id: '/repro/foo',
+  path: '/repro/foo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReproBarRoute = ReproBarRouteImport.update({
+  id: '/repro/bar',
+  path: '/repro/bar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoaderFetchQueryTypeRoute = LoaderFetchQueryTypeRouteImport.update({
   id: '/loader-fetchQuery/$type',
   path: '/loader-fetchQuery/$type',
@@ -40,12 +52,16 @@ export interface FileRoutesByFullPath {
   '/useQuery': typeof UseQueryRoute
   '/useSuspenseQuery': typeof UseSuspenseQueryRoute
   '/loader-fetchQuery/$type': typeof LoaderFetchQueryTypeRoute
+  '/repro/bar': typeof ReproBarRoute
+  '/repro/foo': typeof ReproFooRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/useQuery': typeof UseQueryRoute
   '/useSuspenseQuery': typeof UseSuspenseQueryRoute
   '/loader-fetchQuery/$type': typeof LoaderFetchQueryTypeRoute
+  '/repro/bar': typeof ReproBarRoute
+  '/repro/foo': typeof ReproFooRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,6 +69,8 @@ export interface FileRoutesById {
   '/useQuery': typeof UseQueryRoute
   '/useSuspenseQuery': typeof UseSuspenseQueryRoute
   '/loader-fetchQuery/$type': typeof LoaderFetchQueryTypeRoute
+  '/repro/bar': typeof ReproBarRoute
+  '/repro/foo': typeof ReproFooRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -61,14 +79,24 @@ export interface FileRouteTypes {
     | '/useQuery'
     | '/useSuspenseQuery'
     | '/loader-fetchQuery/$type'
+    | '/repro/bar'
+    | '/repro/foo'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/useQuery' | '/useSuspenseQuery' | '/loader-fetchQuery/$type'
+  to:
+    | '/'
+    | '/useQuery'
+    | '/useSuspenseQuery'
+    | '/loader-fetchQuery/$type'
+    | '/repro/bar'
+    | '/repro/foo'
   id:
     | '__root__'
     | '/'
     | '/useQuery'
     | '/useSuspenseQuery'
     | '/loader-fetchQuery/$type'
+    | '/repro/bar'
+    | '/repro/foo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -76,6 +104,8 @@ export interface RootRouteChildren {
   UseQueryRoute: typeof UseQueryRoute
   UseSuspenseQueryRoute: typeof UseSuspenseQueryRoute
   LoaderFetchQueryTypeRoute: typeof LoaderFetchQueryTypeRoute
+  ReproBarRoute: typeof ReproBarRoute
+  ReproFooRoute: typeof ReproFooRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -101,6 +131,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/repro/foo': {
+      id: '/repro/foo'
+      path: '/repro/foo'
+      fullPath: '/repro/foo'
+      preLoaderRoute: typeof ReproFooRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/repro/bar': {
+      id: '/repro/bar'
+      path: '/repro/bar'
+      fullPath: '/repro/bar'
+      preLoaderRoute: typeof ReproBarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/loader-fetchQuery/$type': {
       id: '/loader-fetchQuery/$type'
       path: '/loader-fetchQuery/$type'
@@ -116,6 +160,8 @@ const rootRouteChildren: RootRouteChildren = {
   UseQueryRoute: UseQueryRoute,
   UseSuspenseQueryRoute: UseSuspenseQueryRoute,
   LoaderFetchQueryTypeRoute: LoaderFetchQueryTypeRoute,
+  ReproBarRoute: ReproBarRoute,
+  ReproFooRoute: ReproFooRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

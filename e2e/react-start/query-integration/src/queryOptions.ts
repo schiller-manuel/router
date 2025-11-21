@@ -13,4 +13,5 @@ export const makeQueryOptions = (key: string) =>
       return result
     },
     staleTime: Infinity,
+    gcTime: Infinity,
   })
