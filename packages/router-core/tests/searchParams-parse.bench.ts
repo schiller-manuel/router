@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { defaultParseSearch, parseSearchWith } from '../src'
+import { decode } from '../src/qss'
 
 const iterations = 1_000
 
@@ -324,5 +325,24 @@ test('encoded mixed search with repeated keys', async ({ bench }) => {
     parseBatch(encodedMixed)
   }).run()
 })
+
+for (const [name, input, expected] of [
+  ['empty query', '', {}],
+  ['distinct keys', 'a=1&b=0&c=false&d=', { a: 1, b: 0, c: false, d: '' }],
+  ['repeated key', 'a=1&a=0&a=false&a=', { a: [1, 0, false, ''] }],
+] as const) {
+  expect(decode(input)).toEqual(expected)
+  test(`decode: ${name}`, async ({ bench }) => {
+    await bench(`decode: ${name}`, () => {
+      let count = 0
+      for (let i = 0; i < iterations; i++) {
+        if (Object.getPrototypeOf(decode(input)) === null) {
+          count++
+        }
+      }
+      benchmarkSink = count
+    }).run()
+  })
+}
 
 void benchmarkSink

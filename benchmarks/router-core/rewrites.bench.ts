@@ -125,3 +125,34 @@ coreBench(
     consumeBenchValue(pathLength)
   },
 )
+
+const plain = createCoreBenchRouter({
+  routeTree: new BaseRootRoute({}),
+  history: createBenchHistory(),
+})
+plain.history.destroy()
+const locations = ['/items/1', '/items/a%20b', '/items/2', '/items/a b'].map(
+  (pathname) => ({
+    pathname,
+    href: `${pathname}?page=1#info`,
+    search: '?page=1',
+    hash: '#info',
+    state: { __TSR_index: 0 },
+  }),
+)
+const previous = plain.parseLocation(locations[0]!)
+const normalized = plain.parseLocation(locations[3]!, previous)
+expect(normalized.href).toBe('/items/a%20b?page=1#info')
+expect(normalized.publicHref).toBe(locations[3]!.href)
+expect(normalized.search).toBe(previous.search)
+expect(normalized.state).toBe(previous.state)
+
+coreBench('parseLocation: mixed paths without rewrites (256 calls)', () => {
+  let total = 0
+  for (let round = 0; round < 64; round++) {
+    for (const location of locations) {
+      total += plain.parseLocation(location, previous).href.length
+    }
+  }
+  consumeBenchValue(total)
+})

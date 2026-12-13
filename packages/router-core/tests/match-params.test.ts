@@ -541,6 +541,102 @@ describe('params.parse route selection', () => {
   })
 
   describe('nested routes', () => {
+    it('shares against each staying match when their previous params differ', async () => {
+      const root = new BaseRootRoute({})
+      const first = { name: 'sale' }
+      const second = { ...first }
+      const params = {
+        parse: ({ id, tag }: { id: string; tag: string }) => ({
+          id,
+          tag: tag === 'a' ? first : second,
+        }),
+      }
+      const posts = new BaseRoute({
+        getParentRoute: () => root,
+        path: '/posts/$id/$tag',
+        params,
+      })
+      const items = new BaseRoute({
+        getParentRoute: () => root,
+        path: '/items/$id/$tag',
+        params,
+      })
+      const history = createMemoryHistory({ initialEntries: ['/posts/1/a'] })
+      const router = createTestRouter({
+        routeTree: root.addChildren([posts, items]),
+        history,
+        isServer: false,
+      })
+      try {
+        await router.load()
+        await router.navigate({ to: '/items/1/b' })
+        // The root kept its equal params, but the entering item got its own.
+        expect(router.state.matches[0]!.params.tag).toBe(first)
+        expect(router.state.matches[1]!.params.tag).toBe(second)
+
+        const [parent, child] = router.matchRoutes('/items/2/a', {})
+        expect(parent!.params.tag).toBe(first)
+        expect(child!.params.tag).toBe(second)
+        expect(child!.params.id).toBe('2')
+      } finally {
+        history.destroy()
+      }
+    })
+
+    it('shares equal parsed children without aliasing merged params across matches', async () => {
+      const rootRoute = new BaseRootRoute({})
+      const org = new BaseRoute({
+        getParentRoute: () => rootRoute,
+        path: '/orgs/$orgId',
+      })
+      const item = new BaseRoute({
+        getParentRoute: () => org,
+        path: 'items/$id',
+        params: {
+          parse: ({ id }: { id: string }) => ({ id: { n: Number(id) } }),
+        },
+      })
+      const details = new BaseRoute({
+        getParentRoute: () => item,
+        path: 'details',
+      })
+      const history = createMemoryHistory({
+        initialEntries: ['/orgs/a/items/01'],
+      })
+      const router = createTestRouter({
+        routeTree: rootRoute.addChildren([
+          org.addChildren([item.addChildren([details])]),
+        ]),
+        history,
+        isServer: false,
+      })
+      try {
+        await router.load()
+        const previous = router.state.matches.at(-1)!.params
+        const equal = router.matchRoutes('/orgs/a/items/1', {})
+        const changed = router.matchRoutes('/orgs/b/items/2', {})
+        const merged = router.matchRoutes('/orgs/b/items/1/details', {})
+
+        expect(equal).toHaveLength(3)
+        expect(changed[0]!.params).toEqual({ orgId: 'b', id: { n: 2 } })
+        expect(merged).toHaveLength(4)
+        for (let i = 0; i < equal.length; i++) {
+          expect(equal[i]!.params).toBe(previous)
+          expect(changed[i]!.params).toBe(changed[0]!.params)
+          expect(merged[i]!.cause).toBe('stay')
+          expect(merged[i]!.params.orgId).toBe('b')
+          expect(merged[i]!.params.id).toBe(previous.id)
+          expect(Object.getPrototypeOf(merged[i]!.params)).toBeNull()
+        }
+        expect(new Set(merged.map((match) => match.params)).size).toBe(4)
+        expect(merged[3]!.cause).toBe('enter')
+        expect(merged[3]!.params.id).not.toBe(previous.id)
+        expect(merged[3]!.params.id).toEqual(previous.id)
+      } finally {
+        history.destroy()
+      }
+    })
+
     it('parent params.parse failure prevents child matching', () => {
       const { processedTree } = processRouteTree(
         root([

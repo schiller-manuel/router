@@ -137,6 +137,36 @@ describe('rewrite helpers', () => {
 })
 
 describe('router rewrites', () => {
+  test('preserves the public href when URL normalization is needed', () => {
+    const history = createMemoryHistory({ initialEntries: ['/'] })
+    const router = createTestRouter({
+      routeTree: new BaseRootRoute({}),
+      history,
+      origin: 'https://example.com',
+    })
+    const location = (pathname: string) => ({
+      pathname,
+      search: '?q=two%20words',
+      hash: '#first%20item',
+      href: `${pathname}?q=two%20words#first%20item`,
+      state: { __TSR_index: 0 },
+    })
+    try {
+      const plain = router.parseLocation(location('/plain'))
+      expect(plain.href).toBe('/plain?q=two+words#first%20item')
+      expect(plain.publicHref).toBe(plain.href)
+      const input = location('/two words')
+      const normalized = router.parseLocation(input, plain)
+      expect(normalized.href).toBe('/two%20words?q=two+words#first%20item')
+      expect(normalized.publicHref).toBe(input.href)
+      expect(normalized.hash).toBe('first item')
+      expect(normalized.search).toBe(plain.search)
+      expect(normalized.state).toBe(plain.state)
+    } finally {
+      history.destroy()
+    }
+  })
+
   test.each([undefined, '/', '', '///'])(
     'keeps the direct rewrite path for basepath %s',
     (basepath) => {

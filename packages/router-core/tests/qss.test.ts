@@ -101,6 +101,38 @@ describe('encode function', () => {
 })
 
 describe('decode function', () => {
+  it('returns a fresh null-prototype record for each empty query', () => {
+    const first = decode('')
+    expect(Object.getPrototypeOf(first)).toBeNull()
+    first.page = 1
+    expect(decode('')).toEqual({})
+  })
+
+  it('preserves repeated falsy values in order, even for an empty key', () => {
+    expect(decode('?=false&=0&=&=true')['']).toEqual([false, 0, '', true])
+  })
+
+  it('only converts canonical finite numbers', () => {
+    const result = decode(
+      'n=0&n=-0&n=01&n=1.0&n=1e2&n=1e%2B21&n=5e-324&n=4e-324&n=1e309' +
+        '&n=Infinity&n=NaN&n=9007199254740993',
+    )
+    expect(result.n).toEqual([
+      0,
+      '-0',
+      '01',
+      '1.0',
+      '1e2',
+      1e21,
+      Number.MIN_VALUE,
+      '4e-324',
+      '1e309',
+      'Infinity',
+      'NaN',
+      '9007199254740993',
+    ])
+  })
+
   it('should decode a query string without a prefix', () => {
     const queryString = 'token=foo&key=value'
     const decodedObj = decode(queryString)

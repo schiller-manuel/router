@@ -1845,6 +1845,69 @@ describe('buildLocation - basepath', () => {
 })
 
 describe('buildLocation - params edge cases', () => {
+  test('isolates nested stringifiers and reentrant builds from committed params', async () => {
+    const root = new BaseRootRoute({})
+    const previews: Array<string> = []
+    const formatOrg = vi.fn((params: { __proto__: string }): never => {
+      params.__proto__ += '-link'
+      previews.push(
+        router.buildLocation({ to: '/preview/$__proto__', params: true })
+          .pathname,
+      )
+      throw new Error('format failed')
+    })
+    const formatItem = vi.fn(({ id }: { id: string }) => ({ id: `item-${id}` }))
+    const org = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/orgs/$__proto__',
+      params: { stringify: formatOrg },
+    })
+    const item = new BaseRoute({
+      getParentRoute: () => org,
+      path: 'items/$id',
+      params: { stringify: formatItem },
+    })
+    const preview = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/preview/$__proto__',
+    })
+    const history = createMemoryHistory({ initialEntries: ['/orgs/a/items/1'] })
+    const router = createTestRouter({
+      routeTree: root.addChildren([org.addChildren([item]), preview]),
+      history,
+      isServer: false,
+    })
+    try {
+      await router.load()
+      const to = '/orgs/$__proto__/items/$id'
+      const first = router.buildLocation({ to, params: true })
+      const second = router.buildLocation({
+        to,
+        params: (prev: { __proto__: string }) => {
+          prev.__proto__ = 'b'
+          return { id: '2' }
+        },
+      })
+
+      expect(first.pathname).toBe('/orgs/a-link/items/item-1')
+      expect(second.pathname).toBe('/orgs/b-link/items/item-2')
+      expect(previews).toEqual(['/preview/a', '/preview/a'])
+      const [firstOrg, secondOrg] = formatOrg.mock.calls
+      expect(firstOrg![0]).not.toBe(secondOrg![0])
+      for (const [index, [params]] of formatOrg.mock.calls.entries()) {
+        expect(params).toBe(formatItem.mock.calls[index]![0])
+        expect(Object.getPrototypeOf(params)).toBeNull()
+        expect(Object.hasOwn(params, '__proto__')).toBe(true)
+      }
+      expect(router.state.matches.at(-1)!.params).toEqual({
+        ['__proto__']: 'a',
+        id: '1',
+      })
+    } finally {
+      history.destroy()
+    }
+  })
+
   test.each([false, true])(
     'keeps cached raw params intact across mutating lightweight parsers (throws: %s)',
     (throws) => {

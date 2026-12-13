@@ -1,6 +1,6 @@
 # Headless TanStack Router benchmarks
 
-These 19 cases isolate CPU work in `@tanstack/router-core`. They use memory
+These 27 cases isolate CPU work in `@tanstack/router-core`. They use memory
 history and reactive `@tanstack/store` atoms, without a DOM or framework adapter.
 Use [client-nav](../client-nav/README.md) for rendering workloads.
 
@@ -24,10 +24,11 @@ per-invocation hooks in every mode.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `route-tree.bench.ts`         | Construct eight fresh 100-route trees and routers, either mixed or nested.                                                                                               |
 | `match-routes.bench.ts`       | Match 64 warm paths or 64 cold paths with nested params, optional and affixed params, or encoded splats and misses.                                                      |
+| `nested-params.bench.ts`      | Enter two dynamic levels, rematch eight parsed levels, change all or only the last param, update inherited params, or build from fresh sources (64 calls).               |
 | `build-location.bench.ts`     | Build 32 links four times: half static and half dynamic, search middleware, or basepath and output rewrites. Each build gets fresh options to avoid identity-cache hits. |
 | `search-params.bench.ts`      | Parse or stringify 256 mixed inputs, or run 128 round trips.                                                                                                             |
-| `structural-sharing.bench.ts` | Run 512 unchanged or partially changed `replaceEqualDeep` calls, or 512 mixed `deepEqual` calls.                                                                         |
-| `rewrites.bench.ts`           | Apply 512 composed input rewrites or parse 256 locations with a basepath and rewrite.                                                                                    |
+| `structural-sharing.bench.ts` | Run 512 `replaceEqualDeep` calls on unchanged trees, search updates or changed match contexts, or 512 mixed `deepEqual` calls.                                           |
+| `rewrites.bench.ts`           | Apply 512 composed input rewrites or parse 256 locations with a basepath and rewrite or mixed paths without rewrites.                                                    |
 | `navigation.bench.ts`         | Await 16 replace navigations or 16 preloads.                                                                                                                             |
 
 ## Cache and loader behavior
@@ -35,6 +36,12 @@ per-invocation hooks in every mode.
 Warm matching uses a separate router. The cold router starts with a full
 1,000-entry SIEVE cache of throwaway paths. Each cold case rotates through
 32 batches of 64 distinct paths, so entries are evicted before reuse.
+
+Nested matching uses separate uncommitted and loaded routers. The mixed stay
+case alternates changed params with different raw spellings of the same numbers.
+Two controls rematch the committed path or change only the last param, so all
+or all but one of the matched routes can reuse their parsed params. Inherited
+links update the active params or reparse a fresh non-active source.
 
 Navigation visits all eight destinations before timing. Each lap starts and
 ends at `/orgs/globex/projects/delta` and visits every destination twice.

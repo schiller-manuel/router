@@ -35,6 +35,8 @@ function createSnapshot(page: number) {
 const baseline = createSnapshot(1)
 const identicalClone = createSnapshot(1)
 const partialUpdate = createSnapshot(2)
+const matchUpdate = createSnapshot(1)
+matchUpdate.matches[1]!.context.pageSize = 48
 
 // Pre-bench sanity assertions verify referential sharing guarantees.
 {
@@ -46,6 +48,12 @@ const partialUpdate = createSnapshot(2)
   expect(shared.search.page).toBe(2)
   expect(shared.search.filters).toBe(baseline.search.filters)
   expect(shared.matches).toBe(baseline.matches)
+
+  const updated = replaceEqualDeep(baseline, matchUpdate)
+  expect(updated.matches).not.toBe(matchUpdate.matches)
+  expect(updated.matches[0]).toBe(baseline.matches[0])
+  expect(updated.matches[1]!.params).toBe(baseline.matches[1]!.params)
+  expect(updated.matches[1]!.context.pageSize).toBe(48)
 
   expect(deepEqual(baseline, identicalClone)).toBe(true)
   expect(deepEqual(baseline, partialUpdate)).toBe(false)
@@ -76,6 +84,18 @@ coreBench(
       }
     }
     consumeBenchValue(sharedCount)
+  },
+)
+
+coreBench(
+  'structuralSharing: replaceEqualDeep changed match context (512 calls)',
+  () => {
+    let total = 0
+    for (let i = 0; i < CALLS_PER_ITERATION; i++) {
+      const result = replaceEqualDeep(baseline, matchUpdate)
+      total += result.matches[1]!.context.pageSize!
+    }
+    consumeBenchValue(total)
   },
 )
 

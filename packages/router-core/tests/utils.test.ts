@@ -748,6 +748,22 @@ describe('replaceEqualDeep', () => {
       expect(result[1]).toBe(next[1])
     })
 
+    it('shares nested children of changed entries when resizing an array', () => {
+      const short = [{ page: 1, filters: { active: true } }]
+      const long = [
+        { page: 2, filters: { active: true } },
+        { page: 3, filters: { active: false } },
+      ]
+      const grown = replaceEqualDeep(short, long)
+      expect(grown).toStrictEqual(long)
+      expect(grown[0]!.filters).toBe(short[0]!.filters)
+      expect(grown[1]).toBe(long[1])
+
+      const shrunk = replaceEqualDeep(long, short)
+      expect(shrunk).toStrictEqual(short)
+      expect(shrunk[0]!.filters).toBe(long[0]!.filters)
+    })
+
     it('copies a next object whose entries all match a larger prev', () => {
       const prev = { a: { x: 1 }, b: 2 }
       const next = { a: { x: 1 } }
