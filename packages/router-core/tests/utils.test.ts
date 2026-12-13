@@ -174,9 +174,7 @@ describe('replaceEqualDeep', () => {
   it('does not consider separate NaN children strictly equal', () => {
     const prev = { value: NaN }
     const next = { value: NaN }
-    const result = replaceEqualDeep(prev, next)
-    expect(result).not.toBe(prev)
-    expect(result).toStrictEqual(next)
+    expect(replaceEqualDeep(prev, next)).toBe(next)
   })
 
   it.each([0, 1, 8, 16])(
@@ -231,6 +229,7 @@ describe('replaceEqualDeep', () => {
   it('preserves identity even when the recursion budget is exhausted', () => {
     const value = [{ id: 1 }]
     expect(replaceEqualDeep(value, value, false, 10_000)).toBe(value)
+    expect(replaceEqualDeep(-0, 0, false, 10_000)).toBe(-0)
   })
 
   it('should return the same object if the input objects are equal', () => {
@@ -477,12 +476,15 @@ describe('replaceEqualDeep', () => {
   // key count alone would admit such an array and the copy would drop the key
   // and fill the hole.
   describe('non-dense arrays', () => {
-    it('passes a sparse array with an extra key through untouched', () => {
-      const next = Object.assign([1, ,], { extra: 'x' }) as Array<unknown>
-      expect(Object.keys(next)).toHaveLength(next.length)
-      expect(replaceEqualDeep([1, 3], next)).toBe(next)
-      expect(replaceEqualDeep([1, undefined], next)).toBe(next)
-    })
+    it.each(['extra', '01'])(
+      'passes a sparse array with an extra key "%s" through untouched',
+      (key) => {
+        const next = Object.assign([1, ,], { [key]: 'x' })
+        expect(Object.keys(next)).toHaveLength(next.length)
+        expect(replaceEqualDeep([1, 3], next)).toBe(next)
+        expect(replaceEqualDeep([1, undefined], next)).toBe(next)
+      },
+    )
 
     it('does not reuse a sparse previous array with a compensating extra key', () => {
       const prev = Object.assign([1, ,], { extra: 'old' })
@@ -614,14 +616,16 @@ describe('replaceEqualDeep', () => {
       expect('b' in result).toBe(true)
     })
 
-    it('keeps the key order of next', () => {
-      const prev = { a: 1, b: 2, c: 3 }
-      expect(Object.keys(replaceEqualDeep(prev, { c: 3, b: 2, a: 9 }))).toEqual(
-        ['c', 'b', 'a'],
-      )
-      expect(Object.keys(replaceEqualDeep(prev, { b: 9, a: 1, c: 3 }))).toEqual(
-        ['b', 'a', 'c'],
-      )
+    it('keeps the key order of next when copying shared children', () => {
+      const prev = { a: 1, b: 2, c: { id: 3 } }
+      for (const next of [
+        { c: { id: 3 }, b: 2, a: 9 },
+        { b: 9, a: 1, c: { id: 3 } },
+      ]) {
+        const result = replaceEqualDeep(prev, next)
+        expect(result.c).toBe(prev.c)
+        expect(Object.keys(result)).toEqual(Object.keys(next))
+      }
     })
 
     it('copies when only the key sets differ', () => {
@@ -660,12 +664,17 @@ describe('replaceEqualDeep', () => {
       expect(result).not.toBe(prev)
     })
 
-    it('appends multiple explicit undefined array entries', () => {
-      const result = replaceEqualDeep([1], [1, undefined, undefined])
-      expect(result).toStrictEqual([1, undefined, undefined])
-      expect(hasOwn.call(result, 1)).toBe(true)
-      expect(hasOwn.call(result, 2)).toBe(true)
-    })
+    it.each([undefined, 2])(
+      'appends an explicit undefined followed by %s',
+      (last) => {
+        const next = [1, undefined, last]
+        const result = replaceEqualDeep([1], next)
+        expect(result).toStrictEqual(next)
+        expect(hasOwn.call(result, 1)).toBe(true)
+        expect(hasOwn.call(result, 2)).toBe(true)
+      },
+    )
+
     it('returns prev for equal objects whose keys are ordered differently', () => {
       const prev = { a: 1, b: { x: 1 }, c: 3 }
       const next = { c: 3, a: 1, b: { x: 1 } }
@@ -772,7 +781,7 @@ describe('replaceEqualDeep', () => {
       expect(result[1023]).toStrictEqual(next[1023])
     })
 
-    it('stops sharing beyond the depth limit', () => {
+    it('shares up to the depth limit but not beyond it', () => {
       const nest = (depth: number) => {
         let value: any = { leaf: true }
         for (let i = 0; i < depth; i++) {
@@ -780,11 +789,11 @@ describe('replaceEqualDeep', () => {
         }
         return value
       }
-      const prev = nest(510)
-      const next = nest(510)
-      const result = replaceEqualDeep(prev, next)
-      expect(result).not.toBe(prev)
-      expect(result).toStrictEqual(next)
+      const prev = nest(500)
+      const next = nest(500)
+      expect(replaceEqualDeep(prev, next)).toBe(prev)
+      const deeper = { child: next }
+      expect(replaceEqualDeep({ child: prev }, deeper)).toBe(deeper)
     })
   })
 })
@@ -1479,6 +1488,7 @@ describe('key handling (via replaceEqualDeep)', () => {
       const next = { changed: 1, child: { a: 1 } }
       const result = replaceEqualDeep(prev, next)
       expect(result).toStrictEqual(next)
+      expect(result.child).toBe(prev.child)
       expect(prev[sym]).toBe('old')
     })
 
@@ -1538,6 +1548,13 @@ describe('key handling (via replaceEqualDeep)', () => {
   })
 
   describe('non-enumerable properties', () => {
+    it('does not share records that only have a hidden key', () => {
+      const hidden = Object.defineProperty({}, 'hidden', { value: 1 })
+      const empty = {}
+      expect(replaceEqualDeep(empty, hidden)).toBe(hidden)
+      expect(replaceEqualDeep(hidden, empty)).toBe(empty)
+    })
+
     it('should treat objects with non-enumerable string property as non-plain', () => {
       const prev: Record<string, number> = { a: 1 }
       Object.defineProperty(prev, 'hidden', { value: 2, enumerable: false })
