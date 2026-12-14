@@ -12,6 +12,7 @@ import {
 import { isServer } from '@tanstack/router-core/isServer'
 import { useRouter } from './useRouter'
 import { createLinkScope, matchContext } from './matchContext'
+import { usePresentation } from './presentation'
 
 import type {
   ActiveOptions,
@@ -30,7 +31,7 @@ import type {
 
 // Undefined active state marks an external or blocked link.
 // Keep that classification with the href instead of parsing it again on render.
-type LinkState = [
+export type LinkState = [
   href: string | undefined,
   isActive?: boolean,
   destination?: string,
@@ -242,8 +243,12 @@ export function useLinkProps<
   // match share one that never departs.
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const routeId = React.useContext(matchContext)
-  const scope = ((router.stores._linkScopes ??= {})[routeId!] ??=
-    createLinkScope(router, routeId))
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const view = usePresentation(router)
+  const scope = view
+    ? undefined
+    : ((router.stores._linkScopes ??= {})[routeId!] ??=
+        createLinkScope(router, routeId))
 
   // `dest` is the link's own copy of the options from the render that last
   // changed the link: one stable object per link lets the router reuse
@@ -266,11 +271,14 @@ export function useLinkProps<
     let state: LinkState
     let hydrationState: LinkState | undefined
 
-    const getLinkState = (): LinkState => {
+    const getLinkState = (displayed?: ParsedLocation): LinkState => {
       // Read the location once and record it only after deriving: a
       // derivation that throws is retried instead of caching its state.
-      const location = scope[0 /* getSource */]()
+      const location = displayed ?? scope![0 /* getSource */]()
       if (location !== source) {
+        if (source && routeId && view?.isDeparting(routeId, location)) {
+          return state
+        }
         dest._fromLocation = location
         const next = router.buildLocation(dest)
 
@@ -307,8 +315,7 @@ export function useLinkProps<
       // Hydration renders the server's markup, which has no hash, so an active
       // hash-sensitive link hydrates inactive and React rerenders it after.
       stableActiveOptions?.includeHash &&
-        ((): LinkState => {
-          const state = getLinkState()
+        ((state = getLinkState()): LinkState => {
           return state[1 /* isActive */]
             ? (hydrationState ??= [
                 state[0 /* href */],
@@ -322,6 +329,8 @@ export function useLinkProps<
   }, [
     router,
     scope,
+    routeId,
+    view,
     options.from,
     options.hash,
     options.href,
@@ -335,12 +344,18 @@ export function useLinkProps<
     disabled,
   ])
 
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const [href, isActive, destination] = React.useSyncExternalStore(
-    scope[1 /* subscribe */],
-    getLinkState,
-    getHydrationState || getLinkState,
-  )
+  let linkState: LinkState
+  if (view) {
+    linkState = view.useLink(getLinkState, getHydrationState)
+  } else {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+    linkState = React.useSyncExternalStore(
+      scope![1 /* subscribe */],
+      getLinkState,
+      getHydrationState || getLinkState,
+    )
+  }
+  const [href, isActive, destination] = linkState
   const externalLink = isActive === undefined && href
   const linkDisabled = disabled || href === undefined
 
@@ -352,7 +367,10 @@ export function useLinkProps<
     userPreloadDelay ?? router.options.defaultPreloadDelay ?? 0
 
   const runPreload = () => {
-    router.preloadRoute(dest).catch((err) => {
+    // A speculative derivation may have already used `dest` for another
+    // location. Events belong to the link that actually committed.
+    const from = view ? { ...dest, _fromLocation: view.location } : dest
+    router.preloadRoute(from).catch((err) => {
       console.warn(err)
       if (process.env.NODE_ENV !== 'production') {
         console.warn(preloadWarning)
@@ -451,7 +469,10 @@ export function useLinkProps<
       // The current options carry the navigation controls; `dest` only
       // contributes the location the link displays. Navigation builds again
       // to run `validateSearch` before committing.
-      router.navigate({ ...options, _fromLocation: dest._fromLocation })
+      router.navigate({
+        ...options,
+        _fromLocation: view?.location ?? dest._fromLocation,
+      })
     }
   }
 

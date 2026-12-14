@@ -43,6 +43,7 @@ import {
   useSearch,
   useTags,
 } from '@tanstack/react-router'
+import { RouterProvider as ExperimentalRouterProvider } from '@tanstack/react-router/experimental'
 
 export const Route = createRootRoute({
   component: RootComponent,
@@ -115,6 +116,7 @@ function RootComponent() {
     Navigate,
     Outlet,
     RouterContextProvider,
+    ExperimentalRouterProvider,
     ScrollRestoration,
     Block,
     ScriptOnce,

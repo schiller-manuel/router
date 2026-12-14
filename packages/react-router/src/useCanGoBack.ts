@@ -1,5 +1,5 @@
-import { useSelector } from '@tanstack/react-store'
 import { isServer } from '@tanstack/router-core/isServer'
+import { usePresentationSelector } from './presentation'
 import { useRouter } from './useRouter'
 
 export function useCanGoBack() {
@@ -10,8 +10,9 @@ export function useCanGoBack() {
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  return useSelector(
-    router.stores.location,
+  return usePresentationSelector(
+    router,
+    'location',
     (location) => location.state.__TSR_index !== 0,
   )
 }

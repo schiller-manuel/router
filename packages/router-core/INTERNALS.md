@@ -185,7 +185,17 @@ resources.
 ### Location state
 
 `stores.location` is the requested location. It can advance before loading
-finishes. For foreground client navigation, `stores.resolvedLocation` advances
+finishes. `stores._matchLocation` pairs the last match publication with its
+location. A renderer attaching while C loads can still be showing B's pending
+matches even though A is the last resolved location. This non-reactive
+reference neither schedules rendering nor acknowledges a publication. A
+standalone rewrite can reinterpret the paired request for the same history
+entry; the query encoding of `publicHref` can change when enabling a rewrite.
+Do not reinterpret a publication during preflight: in `onBeforeNavigate`,
+history can already point at the successor even when the previous publication
+is still current.
+
+For foreground client navigation, `stores.resolvedLocation` advances
 only after the framework transition acknowledgement settles. Settlement, not a
 `true` render result, is what permits navigation completion. Router `status` is
 `pending` during that interval and returns to `idle` at completion. A `true`
@@ -819,7 +829,9 @@ the current turn instead of introducing a `setTimeout(0)` race.
 
 `pendingMinMs` starts only after the framework confirms that the pending
 publication rendered. A superseded publication that never rendered creates no
-minimum-visible obligation.
+minimum-visible obligation. A framework attaching after the offer can confirm
+that same presentation through the pending session's acknowledgement callback.
+Replaying it never restarts a minimum that already began.
 
 Core considers actual non-success matches and an exact pending presentation in
 route order. An earlier ineligible successor boundary therefore retires the old
@@ -863,12 +875,13 @@ Installing the expectation after the callback would let the superseded
 publication replace the successor's receipt.
 
 An already-settled router mounted into React uses the same acknowledgement slot
-for its initial `onRendered` event. It therefore emits only after the exact match
-tree and its descendant layout effects have committed, rather than from the
-earlier history-subscription effect.
+for its initial `onRendered` event, without an offered array. If a background
+refresh finishes before first reveal, the mount must acknowledge the current
+publication, not pin the stale one. It emits only after the match tree and its
+descendant layout effects have committed.
 
-While a receipt is pending, the aggregate match subscription selects the exact
-offered array instead of reconstructing an equivalent presentation. The layout
+While a navigation receipt is pending, the aggregate match subscription selects
+the exact offered array instead of reconstructing an equivalent one. The layout
 effect acknowledges only that reference. A suspended older render can therefore
 never satisfy a newer receipt merely because its IDs or statuses look the same.
 No generation counter or structural signature is needed.

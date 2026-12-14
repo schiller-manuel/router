@@ -1,4 +1,3 @@
-import { useSelector } from '@tanstack/react-store'
 import {
   composeSsrBodyScripts,
   deepEqual,
@@ -6,6 +5,7 @@ import {
 } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { Asset } from './Asset'
+import { usePresentationSelector } from './presentation'
 import { useRouter } from './useRouter'
 import type { RouterManagedTag } from '@tanstack/router-core'
 
@@ -55,9 +55,12 @@ export const Scripts = () => {
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  const scripts = useSelector(router.stores.matches, getScripts, {
-    compare: deepEqual,
-  })
+  const scripts = usePresentationSelector(
+    router,
+    'matches',
+    getScripts,
+    deepEqual,
+  )
 
   return renderScripts(scripts)
 }

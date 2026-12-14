@@ -1,9 +1,10 @@
 'use client'
 
+import * as React from 'react'
 import { useSelector } from '@tanstack/react-store'
 import { isServer } from '@tanstack/router-core/isServer'
+import { presentationContext, useStructuralSharing } from './presentation'
 import { useRouter } from './useRouter'
-import { useStructuralSharing } from './useMatch'
 import type {
   AnyRouter,
   RegisteredRouter,
@@ -68,10 +69,25 @@ export function useRouterState<
     >
   }
 
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  return useSelector(
-    router.stores.__store,
-    // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-    useStructuralSharing(opts, router),
-  ) as UseRouterStateResult<TRouter, TSelected>
+  const select = (state: AnyRouter['state']) =>
+    opts?.select ? opts.select(state) : state
+  const sharing =
+    opts?.structuralSharing ?? router.options.defaultStructuralSharing
+  // An explicit router may change between renders without changing the hook
+  // order inside the experimental provider.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- client only
+  const view = React.useContext(presentationContext)
+  if (view) {
+    return view.useState(router, select, sharing) as UseRouterStateResult<
+      TRouter,
+      TSelected
+    >
+  }
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+  const project = useStructuralSharing(select, sharing)
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+  return useSelector(router.stores.__store, project) as UseRouterStateResult<
+    TRouter,
+    TSelected
+  >
 }

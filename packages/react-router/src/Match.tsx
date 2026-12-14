@@ -8,6 +8,7 @@ import { CatchBoundary, ErrorComponent } from './CatchBoundary'
 import { useRouter } from './useRouter'
 import { CatchNotFound } from './not-found'
 import { matchContext } from './matchContext'
+import { usePresentation } from './presentation'
 import { renderRouteNotFound } from './renderRouteNotFound'
 import { ScrollRestoration } from './scroll-restoration'
 import { ClientOnly } from './ClientOnly'
@@ -71,10 +72,13 @@ export const Match = React.memo(function MatchImpl({
     return matchView(router, match)
   }
 
-  const matchStore = router.stores.getMatchStore(routeId)
   // eslint-disable-next-line react-hooks/rules-of-hooks
-  const match = useSelector(matchStore)!
-  return matchView(router, match)
+  const view = usePresentation(router)
+  const match = view
+    ? view.useMatch(routeId)
+    : // eslint-disable-next-line react-hooks/rules-of-hooks
+      useSelector(router.stores.getMatchStore(routeId))
+  return matchView(router, match!)
 })
 
 function matchView(router: ReturnType<typeof useRouter>, match: AnyRouteMatch) {
@@ -279,6 +283,11 @@ export const Outlet = React.memo(function OutletImpl() {
   let parentNotFoundError: unknown
   let childRouteId: string | undefined
 
+  const view =
+    (isServer ?? router.isServer)
+      ? null
+      : // eslint-disable-next-line react-hooks/rules-of-hooks
+        usePresentation(router)
   if (isServer ?? router.isServer) {
     const matches = router.stores.matches.get()
     const parentIndex = matches.findIndex((match) => match.routeId === routeId)
@@ -286,6 +295,13 @@ export const Outlet = React.memo(function OutletImpl() {
     parentGlobalNotFound = !!parentMatch._notFound
     parentNotFoundError = parentMatch.error
     childRouteId = matches[parentIndex + 1]?.routeId
+  } else if (view) {
+    const child = view.useOutlet(routeId)
+    if (typeof child === 'object') {
+      return renderRouteNotFound(router, router.routesById[routeId], child.error)
+    }
+    parentGlobalNotFound = false
+    childRouteId = child
   } else {
     const parentMatchStore = router.stores.getMatchStore(routeId)
 

@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { getLocationChangeInfo, trimPathRight } from '@tanstack/router-core'
+import { usePresentation } from './presentation'
 import { useLayoutEffect } from './utils'
 import { useRouter } from './useRouter'
 import type { AnyRouter } from '@tanstack/router-core'
@@ -21,30 +22,65 @@ export function Transitioner({
   t: React.Dispatch<React.SetStateAction<AnyRouter | undefined>>
 }) {
   const router = useRouter()
+  const view = usePresentation(router)
   const acknowledgement = (router._rendered ??= [])
   const mounted =
     process.env.NODE_ENV !== 'production'
       ? // eslint-disable-next-line react-hooks/rules-of-hooks
-        React.useRef(false)
+        React.useRef<AnyRouter | undefined>(undefined)
       : undefined
 
-  router.startTransition = (fn, expected) =>
-    new Promise((resolve) => {
-      settleOwner(acknowledgement, false)
-      acknowledgement.push(expected, resolve)
-      t(router)
-      React.startTransition(fn)
-    })
+  useLayoutEffect(() => {
+    const original = router.startTransition
+    // An InnerWrap can attach either renderer after a pending offer.
+    const pending = router._pending
+    if (pending && pending[0 /* generation */] === router._tx) {
+      const ack = pending[4 /* ack */]
+      if (ack && ack !== true && !acknowledgement[0]) {
+        settleOwner(acknowledgement, false)
+        acknowledgement.push(router.stores.matches.get(), ack)
+      }
+    }
+    if (view) {
+      view.connect()
+    } else {
+      router.startTransition = (fn, expected) =>
+        new Promise((resolve) => {
+          settleOwner(acknowledgement, false)
+          acknowledgement.push(expected, resolve)
+          t(router)
+          React.startTransition(fn)
+        })
+    }
+    const start = router.startTransition
+    return () => {
+      if (router.startTransition === start) {
+        router.startTransition = original
+        const settle = acknowledgement[1]
+        if (settle) {
+          // A replacement provider can take the same receipt in this commit.
+          queueMicrotask(() => {
+            if (
+              router.startTransition === original &&
+              acknowledgement[1] === settle
+            ) {
+              settleOwner(acknowledgement, false)
+            }
+          })
+        }
+      }
+    }
+  }, [acknowledgement, router, t, view])
 
   // Subscribe before canonicalizing so the initial URL has exactly one load.
   useLayoutEffect(() => {
     const unsub = router.history.subscribe(router.load)
 
-    if (mounted?.current) {
+    if (mounted?.current === router) {
       return unsub
     }
     if (mounted) {
-      mounted.current = true
+      mounted.current = router
     }
 
     router.updateLatestLocation()
@@ -73,12 +109,18 @@ export function Transitioner({
       return unsub
     }
 
+    if (acknowledgement[1]) {
+      return unsub
+    }
     const resolvedLocation = router.stores.resolvedLocation.get()
     if (
       resolvedLocation?.href === location.href &&
-      resolvedLocation.state.__TSR_key === location.state.__TSR_key
+      resolvedLocation.state.__TSR_key === location.state.__TSR_key &&
+      router.stores.status.get() === 'idle'
     ) {
-      acknowledgement.push(router.stores.matches.get(), (rendered) => {
+      // A background refresh can replace the settled data before first reveal.
+      // Only a navigation owns a specific offered array.
+      acknowledgement.push(undefined, (rendered) => {
         if (rendered) {
           router.emit({
             type: 'onRendered',

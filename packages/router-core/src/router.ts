@@ -1365,7 +1365,16 @@ export class RouterCore<
         }
       }
     } else if (rewriteChanged) {
-      // Existing stores hold the location parsed with the previous rewrite.
+      // During preflight history may already point at the next request.
+      // A standalone reparse can change even the spelling of publicHref.
+      const paired = this.stores._matchLocation
+      if (
+        !this._preflight &&
+        paired === this.stores.location.get() &&
+        paired.state.__TSR_key === this.latestLocation.state.__TSR_key
+      ) {
+        this.stores._matchLocation = this.latestLocation
+      }
       this.stores.location.set(this.latestLocation)
     }
   }

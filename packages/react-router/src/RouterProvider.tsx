@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { hasKeys } from '@tanstack/router-core'
 import { Matches } from './Matches'
+import { presentationContext } from './presentation'
 import { routerContext } from './routerContext'
 import type {
   AnyRouter,
@@ -36,9 +37,18 @@ export function RouterContextProvider<
     })
   }
 
+  // A nested router outside the presentation uses ordinary store hooks.
+  // Crossing that boundary must start a new hook tree.
+  const view = React.useContext(presentationContext)
   const provider = (
     <routerContext.Provider value={router as AnyRouter}>
-      {children}
+      {view && view.router !== router ? (
+        <presentationContext.Provider value={null}>
+          {children}
+        </presentationContext.Provider>
+      ) : (
+        children
+      )}
     </routerContext.Provider>
   )
 

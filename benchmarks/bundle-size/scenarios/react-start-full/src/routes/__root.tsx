@@ -43,6 +43,7 @@ import {
   useSearch,
   useTags,
 } from '@tanstack/react-router'
+import { RouterProvider as ExperimentalRouterProvider } from '@tanstack/react-router/experimental'
 import {
   createMiddleware,
   createServerFn,
@@ -140,6 +141,7 @@ function RootComponent() {
     Navigate,
     Outlet,
     RouterContextProvider,
+    ExperimentalRouterProvider,
     ScrollRestoration,
     Block,
     ScriptOnce,

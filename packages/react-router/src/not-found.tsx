@@ -3,6 +3,7 @@ import { isNotFound } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { useSelector } from '@tanstack/react-store'
 import { CatchBoundary } from './CatchBoundary'
+import { usePresentationSelector } from './presentation'
 import { useRouter } from './useRouter'
 import type { ErrorInfo } from 'react'
 import type { NotFoundError } from '@tanstack/router-core'
@@ -44,8 +45,9 @@ export function CatchNotFound(props: {
 
   // TODO: Some way for the user to programmatically reset the not-found boundary?
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  const pathname = useSelector(
-    router.stores.location,
+  const pathname = usePresentationSelector(
+    router,
+    'location',
     (location) => location.pathname,
   )
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static

@@ -61,6 +61,16 @@
         "default": "./dist/cjs/index.cjs"
       }
     },
+    "./experimental": {
+      "import": {
+        "types": "./dist/esm/experimental.d.ts",
+        "default": "./dist/esm/experimental.js"
+      },
+      "require": {
+        "types": "./dist/cjs/experimental.d.cts",
+        "default": "./dist/cjs/experimental.cjs"
+      }
+    },
     "./ssr/server": {
       "import": {
         "types": "./dist/esm/ssr/server.d.ts",

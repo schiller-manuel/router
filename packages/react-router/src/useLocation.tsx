@@ -1,9 +1,8 @@
 'use client'
 
-import { useSelector } from '@tanstack/react-store'
 import { isServer } from '@tanstack/router-core/isServer'
+import { useRouterSelection } from './presentation'
 import { useRouter } from './useRouter'
-import { useStructuralSharing } from './useMatch'
 import type {
   StructuralSharingOption,
   ValidateSelected,
@@ -60,9 +59,8 @@ export function useLocation<
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  return useSelector(
-    router.stores.location,
-    // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-    useStructuralSharing(opts, router),
-  ) as UseLocationResult<TRouter, TSelected>
+  return useRouterSelection(router, 'location', opts) as UseLocationResult<
+    TRouter,
+    TSelected
+  >
 }

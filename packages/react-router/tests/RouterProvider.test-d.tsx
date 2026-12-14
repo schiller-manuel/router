@@ -2,9 +2,11 @@ import { expectTypeOf, test } from 'vitest'
 import {
   RouterProvider,
   createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
 } from '../src'
+import { RouterProvider as ExperimentalProvider } from '../src/experimental'
 
 const rootRoute = createRootRoute()
 
@@ -47,4 +49,20 @@ test('can pass default router to the provider', () => {
       router: DefaultRouter
       routeTree?: DefaultRouter['routeTree']
     }>()
+})
+
+test('experimental provider preserves router and context inference', () => {
+  const router = createRouter({
+    routeTree: createRootRouteWithContext<{ userId: string }>()(),
+    context: { userId: 'initial' },
+  })
+  type Props = Parameters<typeof ExperimentalProvider<typeof router>>[0]
+
+  expectTypeOf<Props['router']>().toEqualTypeOf<typeof router>()
+  expectTypeOf<Props['context']>().toEqualTypeOf<
+    { userId?: string } | undefined
+  >()
+  expectTypeOf<Props['mode']>().toEqualTypeOf<
+    'fields' | 'selectors' | undefined
+  >()
 })

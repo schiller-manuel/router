@@ -6,11 +6,11 @@ import { rootRouteId } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { CatchBoundary } from './CatchBoundary'
 import { useRouter } from './useRouter'
-import { useStructuralSharing } from './useMatch'
 import { useLayoutEffect } from './utils'
 import { Transitioner, settleOwner } from './Transitioner'
 import { matchContext } from './matchContext'
 import { Match, renderPending } from './Match'
+import { usePresentation, useRouterSelection } from './presentation'
 import type {
   StructuralSharingOption,
   ValidateSelected,
@@ -79,25 +79,38 @@ export function Matches() {
   )
 }
 
-function MatchesInner() {
-  const router = useRouter()
+function useRenderedMatches(router: AnyRouter) {
+  if (isServer ?? router.isServer) {
+    return router.stores.matches.get()
+  }
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- client only
+  const view = usePresentation(router)
   const acknowledgement = router._rendered!
-  const matches =
-    (isServer ?? router.isServer)
-      ? router.stores.matches.get()
-      : // eslint-disable-next-line react-hooks/rules-of-hooks
-        useSelector(
-          router.stores.matches,
-          (value) => acknowledgement[0 /* offered */] ?? value,
-        )
-  const match = matches[0]
-  const routeId = match?.routeId
-
+  const matches = view
+    ? view.useFrame()
+    : // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+      useSelector(
+        router.stores.matches,
+        (value) => acknowledgement[0 /* offered */] ?? value,
+      )
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- client only
   useLayoutEffect(() => {
-    if (acknowledgement[0 /* offered */] === matches) {
+    if (
+      acknowledgement[1 /* settle */] &&
+      (acknowledgement[0 /* offered */] ??
+        view?.mountMatches ??
+        router.stores.matches.get()) === matches
+    ) {
       settleOwner(acknowledgement, true)
     }
-  }, [acknowledgement, matches])
+  }, [acknowledgement, matches, router, view])
+  return matches
+}
+
+function MatchesInner() {
+  const router = useRouter()
+  const match = useRenderedMatches(router)[0]
+  const routeId = match?.routeId
 
   const matchComponent = routeId ? <Match routeId={routeId} /> : null
 
@@ -273,11 +286,10 @@ export function useMatches<
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  return useSelector(
-    router.stores.matches,
-    // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-    useStructuralSharing(opts, router),
-  ) as UseMatchesResult<TRouter, TSelected>
+  return useRouterSelection(router, 'matches', opts) as UseMatchesResult<
+    TRouter,
+    TSelected
+  >
 }
 
 /**

@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { useSelector } from '@tanstack/react-store'
 import {
   _getAssetMatches,
   appendUniqueUserTags,
@@ -10,6 +9,7 @@ import {
   resolveManifestCssLink,
 } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
+import { usePresentationSelector } from './presentation'
 import { useRouter } from './useRouter'
 import type {
   AnyRouteMatch,
@@ -212,5 +212,5 @@ export const useTags = (assetCrossOrigin?: AssetCrossOriginConfig) => {
     [assetCrossOrigin, nonce, router],
   )
   // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  return useSelector(router.stores.matches, selectTags, { compare: deepEqual })
+  return usePresentationSelector(router, 'matches', selectTags, deepEqual)
 }

@@ -256,7 +256,7 @@ export type PendingSession = [
   /** Pending reveal time until acknowledged, then minimum-visible-until time. */
   deadline: number,
   revealTimer?: ReturnType<typeof setTimeout>,
-  ack?: Promise<boolean> | true,
+  ack?: ((rendered: boolean) => void) | true,
   component?: unknown,
 ]
 
@@ -1548,19 +1548,22 @@ function offerPending(router: CoordinatorRouter, tx: LoadTransaction): void {
       _flight: undefined,
     }))
     offered[index]!.status = 'pending'
-    const ack = (session[4 /* ack */] = router
+    // A framework attaching after publication can acknowledge the same
+    // fallback. Neither a replay nor a superseded offer can restart its clock.
+    const ack = (rendered: boolean) => {
+      const active = router._pending
+      if (
+        rendered &&
+        active?.[4 /* ack */] === ack &&
+        !active[2 /* deadline */]
+      ) {
+        active[2 /* deadline */] = Date.now() + min
+      }
+    }
+    session[4 /* ack */] = ack
+    router
       .startTransition(() => router.stores.setMatches(offered), offered)
-      .then((rendered) => {
-        if (
-          rendered &&
-          router._pending === session &&
-          session![4 /* ack */] === ack &&
-          !session![2 /* deadline */]
-        ) {
-          session![2 /* deadline */] = Date.now() + min
-        }
-        return rendered
-      }))
+      .then(ack)
     return
   }
 }

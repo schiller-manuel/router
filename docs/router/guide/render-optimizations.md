@@ -112,3 +112,42 @@ const result = Route.useSearch({
 ```
 
 This compile-time check does not reject every non-JSON type (for example, `bigint`, `symbol`, or class instances without methods) and does not run when `select` is omitted (such as `Route.useLoaderData({ structuralSharing: true })`, `Route.useRouteContext()`, or other unselected hooks with `defaultStructuralSharing: true`). If `defaultStructuralSharing: true` is enabled in the router options, set `structuralSharing: false` when opting out of `replaceEqualDeep` (for example, for plain objects with getters, React elements / React Server Components, values that cannot benefit from deep comparison, or `select` callbacks that return functions or objects with methods).
+
+## Experimental React store transitions
+
+> [!WARNING]
+> This opt-in provider requires matching experimental builds of React and React DOM that implement [`unstable_createStore` and `use(store)`](https://github.com/react/react/pull/38728). Use the regular `@tanstack/react-router` provider with stable React.
+>
+> In Chromium, the [default transition indicator](https://github.com/react/react/pull/33162) in React DOM's `487b0a9b` experimental build can clear `history.state` during a long transition. This loses application state and the entry key and index that TanStack Router uses. After navigating back, `useCanGoBack()` can incorrectly return `false`. Test on an isolated page with disposable history entries.
+
+Keep your router, routes, and hooks. Change only the provider import:
+
+```tsx
+import { RouterProvider } from '@tanstack/react-router/experimental'
+
+function App() {
+  return <RouterProvider router={router} mode="selectors" />
+}
+```
+
+TanStack Store still manages the synchronous router state. The provider publishes a separate view to React. If the next screen suspends inside an already revealed Suspense boundary, React can keep the previous screen interactive. A newly mounted boundary can still show its fallback. The previous screen's route fields, `useLocation()`, and links describe the displayed screen, even if the address bar and `router.state.location` already point to the destination. `useMatchRoute()` still checks the router's live pending and resolved locations. A configured pending component can still appear after `pendingMs`.
+
+Both modes support the same `select` and `structuralSharing` options. For example, consider `Route.useSearch({ select: (search) => search.category })`:
+
+- **`fields`** shares a React store among readers of the route's search object. A loader-only change can skip those readers, but changing `page` runs them even if `category` stays the same.
+- **`selectors`** (default) also checks the selected result before scheduling each reader in the same React transition. Changing `page` alone need not render a `category` reader. For selectors that return fresh objects, enable structural sharing to reuse equal results.
+
+Both modes filter link state and `useRouterState` selections before notifying React. For example, selecting `state.location.pathname` avoids rendering a second time just because the router changed from pending to idle. `useRouterState()` without a selector still subscribes to the entire state.
+
+React Compiler can reuse work inside a render. It does not turn a subscription to an entire field into a subscription to a property. Filtering can save work when many components read unchanged data during a loader refresh. It also costs CPU, and scheduling a transition can delay the next paint on fast navigations. Neither mode is a general speedup over the regular provider. Changing `mode` remounts the route tree.
+
+The provider schedules the transition. Call `router.navigate()` or `router.invalidate()` normally. **Do not return or await their promises inside a React Transition Action.** Those promises can wait for the screen to commit, while React waits for the Action to finish before committing that screen. If you also need to schedule other React work, start navigation without returning its promise:
+
+```tsx
+startTransition(() => {
+  setSidebarOpen(false)
+  router.navigate({ to: '/details' }).catch(reportNavigationError)
+})
+```
+
+To wait for navigation to complete, await the navigation promise outside the Action.

@@ -2,10 +2,16 @@
 
 import * as React from 'react'
 import { useSelector } from '@tanstack/react-store'
-import { invariant, replaceEqualDeep } from '@tanstack/router-core'
+import { invariant } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { dummyMatchContext, matchContext } from './matchContext'
+import {
+  missingMatch,
+  usePresentation,
+  useStructuralSharing,
+} from './presentation'
 import { useRouter } from './useRouter'
+import type { MatchField, MatchFieldOptions } from './presentation'
 import type {
   StructuralSharingOption,
   ValidateSelected,
@@ -19,47 +25,6 @@ import type {
   ThrowConstraint,
   ThrowOrOptional,
 } from '@tanstack/router-core'
-
-const dummyMatch = {}
-
-export function useStructuralSharing<
-  TRouter extends AnyRouter,
-  TSelected,
-  TStructuralSharing extends boolean,
-  TStoreSlice,
-  TSelectSlice = TStoreSlice,
->(
-  opts:
-    | {
-        select?: (
-          slice: TSelectSlice,
-        ) => ValidateSelected<TRouter, TSelected, TStructuralSharing>
-        structuralSharing?: boolean
-      }
-    | undefined,
-  router: TRouter,
-): (
-  slice: TStoreSlice,
-) => ValidateSelected<TRouter, TSelected, TStructuralSharing> {
-  const previousResult =
-    // @ts-expect-error -- init to undefined, but without writing `undefined` to shave bytes
-    React.useRef<ValidateSelected<TRouter, TSelected, TStructuralSharing>>()
-
-  return (slice) => {
-    const selected = opts?.select
-      ? opts.select(slice as unknown as TSelectSlice)
-      : (slice as ValidateSelected<TRouter, TSelected, TStructuralSharing>)
-
-    if (opts?.structuralSharing ?? router.options.defaultStructuralSharing) {
-      return (previousResult.current = replaceEqualDeep(
-        previousResult.current,
-        selected,
-      ))
-    }
-
-    return selected
-  }
-}
 
 export interface UseMatchBaseOptions<
   TRouter extends AnyRouter,
@@ -142,44 +107,52 @@ export function useMatch<
     TStructuralSharing
   >,
 ): ThrowOrOptional<UseMatchResult<TRouter, TFrom, TStrict, TSelected>, TThrow> {
-  const router = useRouter<TRouter>()
-  const nearestRouteId = React.useContext(
-    opts.from ? dummyMatchContext : matchContext,
-  )
+  return useMatchField(opts) as ThrowOrOptional<
+    UseMatchResult<TRouter, TFrom, TStrict, TSelected>,
+    TThrow
+  >
+}
 
-  const routeId = opts.from ?? nearestRouteId
-  const matchStore = router.stores.getMatchStore(routeId!)
-
-  if (isServer ?? router.isServer) {
-    const match = matchStore.get()
-    if (!match) {
-      if (opts.shouldThrow ?? true) {
-        if (process.env.NODE_ENV !== 'production') {
-          throw new Error(
-            `Invariant failed: Could not find ${opts.from ? `an active match from "${opts.from}"` : 'a nearest match!'}`,
-          )
-        }
-
-        invariant()
+export function useMatchField<T, S>(
+  opts: MatchFieldOptions<T, S>,
+  field?: MatchField,
+): unknown {
+  const router = useRouter()
+  const view =
+    (isServer ?? router.isServer)
+      ? null
+      : // eslint-disable-next-line react-hooks/rules-of-hooks -- client only
+        usePresentation(router)
+  let result: unknown
+  if (view) {
+    result = view.useField(opts, field)
+  } else {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+    const nearest = React.useContext(
+      opts.from ? dummyMatchContext : matchContext,
+    )
+    const store = router.stores.getMatchStore(opts.from ?? nearest!)
+    if (isServer ?? router.isServer) {
+      const match = store.get()
+      if (match) {
+        const value = field ? match[field] : match
+        return opts.select ? opts.select(value) : value
       }
-
-      return undefined as any
+      result = missingMatch
+    } else {
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+      const select = useStructuralSharing(
+        (value: T) => (opts.select ? opts.select(value) : value),
+        opts.structuralSharing ?? router.options.defaultStructuralSharing,
+      )
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed by the provider
+      result = useSelector(store, (match) =>
+        match ? select(field ? match[field] : match) : missingMatch,
+      )
     }
-
-    return (opts.select ? opts.select(match as any) : match) as any
   }
-
-  const selector =
-    // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-    useStructuralSharing(opts, router)
-
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  const matchSelection = useSelector(matchStore, (match) =>
-    match ? selector(match as any) : dummyMatch,
-  )
-
-  if (matchSelection !== dummyMatch) {
-    return matchSelection as any
+  if (result !== missingMatch) {
+    return result
   }
 
   if (opts.shouldThrow ?? true) {
@@ -192,5 +165,5 @@ export function useMatch<
     invariant()
   }
 
-  return undefined as any
+  return undefined
 }

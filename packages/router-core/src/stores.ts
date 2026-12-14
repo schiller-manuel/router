@@ -72,6 +72,8 @@ export interface RouterStores<in out TRouteTree extends AnyRoute> {
   >
   ids: RouterWritableStore<Array<string>>
   matches: ReadableStore<Array<AnyRouteMatch>>
+  /** Location paired with the last match publication, including pending UI. */
+  _matchLocation?: ParsedLocation<FullSearchSchema<TRouteTree>>
   __store: RouterReadableStore<RouterState<TRouteTree>>
 
   byRoute: Map<string, MatchStore>
@@ -126,7 +128,7 @@ export function createRouterStores<TRouteTree extends AnyRoute>(
     return matchStore
   }
 
-  const store = {
+  const store: RouterStores<TRouteTree> = {
     // atoms
     status,
     location,
@@ -153,6 +155,7 @@ export function createRouterStores<TRouteTree extends AnyRoute>(
   function setMatches(nextMatches: Array<AnyRouteMatch>) {
     const previousIds = ids.get()
     const nextIds = nextMatches.map((match) => match.routeId)
+    store._matchLocation = location.get()
 
     batch(() => {
       // Publish lane membership first so framework trees reconcile departures
