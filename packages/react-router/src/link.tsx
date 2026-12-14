@@ -253,7 +253,7 @@ export function useLinkProps<
   // location so React can bail out on an unchanged state, and derives eagerly
   // inside the scope's notification.
   // eslint-disable-next-line react-hooks/rules-of-hooks
-  const [dest, getLinkState, getHydrationState] = React.useMemo(() => {
+  const [dest, getLinkState, getHydrationState, click] = React.useMemo(() => {
     // Direct destinations and the router's allowlist are stable for this snapshot.
     const directExternalLink = resolveExternalLink(to, router.protocolAllowlist)
     if (directExternalLink !== undefined) {
@@ -317,6 +317,7 @@ export function useLinkProps<
               ])
             : state
         }),
+      { options, handler: composeHandlers(onClick, handleClick) },
     ] as const
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -429,8 +430,7 @@ export function useLinkProps<
     return props
   }
 
-  // The click handler
-  const handleClick = (e: React.MouseEvent) => {
+  function handleClick(e: React.MouseEvent) {
     // The element's own target attribute is the fallback.
     const effectiveTarget =
       target ??
@@ -439,7 +439,6 @@ export function useLinkProps<
       )
 
     if (
-      !linkDisabled &&
       !(e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) &&
       !e.defaultPrevented &&
       (!effectiveTarget || effectiveTarget === '_self') &&
@@ -455,7 +454,12 @@ export function useLinkProps<
     }
   }
 
-  props.onClick = composeHandlers(onClick, handleClick)
+  // Active-state updates can reuse the destination's click handler. A parent
+  // can change the handler or navigation controls without changing `dest`.
+  props.onClick =
+    !linkDisabled && click?.options === options
+      ? click.handler
+      : composeHandlers(onClick, linkDisabled ? noop : handleClick)
   const intent = preload === 'intent'
   // Supplied handlers must still respect a cancelled event without preloading.
   function bind(

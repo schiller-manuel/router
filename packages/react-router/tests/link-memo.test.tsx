@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import {
   Link,
@@ -9,6 +9,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  useLinkProps,
 } from '../src'
 
 afterEach(cleanup)
@@ -24,6 +25,32 @@ async function createPostsRouter() {
   await router.load()
   return router
 }
+
+test('active-state changes keep the click handler but return fresh link props', async () => {
+  const router = await createPostsRouter()
+  const options = { to: '/posts/1', onClick: vi.fn() }
+  const { result, rerender } = renderHook(
+    (props: typeof options) => useLinkProps(props),
+    {
+      initialProps: options,
+      wrapper: ({ children }) => (
+        <RouterContextProvider router={router}>
+          {children}
+        </RouterContextProvider>
+      ),
+    },
+  )
+  const active = result.current
+  await act(() =>
+    router.navigate({ to: '/posts/$postId', params: { postId: '2' } }),
+  )
+  expect(active['aria-current']).toBe('page')
+  expect(result.current['aria-current']).toBeUndefined()
+  expect(result.current.onClick).toBe(active.onClick)
+
+  rerender({ ...options, onClick: vi.fn() })
+  expect(result.current.onClick).not.toBe(active.onClick)
+})
 
 test('a parent re-render with equal props does not re-render the Link', async () => {
   let hostRenders = 0
