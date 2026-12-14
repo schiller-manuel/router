@@ -1,4 +1,4 @@
-import { useMatch } from './useMatch'
+import { useMatchField } from './useMatch'
 import type {
   StructuralSharingOption,
   ValidateSelected,
@@ -59,11 +59,10 @@ export function useLoaderDeps<
 >(
   opts: UseLoaderDepsOptions<TRouter, TFrom, TSelected, TStructuralSharing>,
 ): UseLoaderDepsResult<TRouter, TFrom, TSelected> {
+  // This hook calls select as a plain function, not a method of opts.
   const { select, ...rest } = opts
-  return useMatch({
-    ...rest,
-    select: (match) => {
-      return select ? select(match.loaderDeps) : match.loaderDeps
-    },
-  }) as UseLoaderDepsResult<TRouter, TFrom, TSelected>
+  return useMatchField<ResolveUseLoaderDeps<TRouter, TFrom>>(
+    { ...rest, select: select && ((deps) => select(deps)) },
+    'loaderDeps',
+  )
 }

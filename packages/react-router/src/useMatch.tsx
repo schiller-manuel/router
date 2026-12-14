@@ -5,7 +5,9 @@ import { useSelector } from '@tanstack/react-store'
 import { invariant, replaceEqualDeep } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { dummyMatchContext, matchContext } from './matchContext'
+import { getMatchFieldStore, missingMatch } from './matchFieldStore'
 import { useRouter } from './useRouter'
+import type { MatchField } from './matchFieldStore'
 import type {
   StructuralSharingOption,
   ValidateSelected,
@@ -19,8 +21,6 @@ import type {
   ThrowConstraint,
   ThrowOrOptional,
 } from '@tanstack/router-core'
-
-const dummyMatch = {}
 
 export function useStructuralSharing<
   TRouter extends AnyRouter,
@@ -142,7 +142,19 @@ export function useMatch<
     TStructuralSharing
   >,
 ): ThrowOrOptional<UseMatchResult<TRouter, TFrom, TStrict, TSelected>, TThrow> {
-  const router = useRouter<TRouter>()
+  return useMatchField(opts)
+}
+
+export function useMatchField<TValue>(
+  opts: {
+    from?: string
+    shouldThrow?: boolean
+    structuralSharing?: boolean
+    select?: (value: TValue) => unknown
+  },
+  field?: MatchField,
+) {
+  const router = useRouter()
   const nearestRouteId = React.useContext(
     opts.from ? dummyMatchContext : matchContext,
   )
@@ -152,34 +164,23 @@ export function useMatch<
 
   if (isServer ?? router.isServer) {
     const match = matchStore.get()
-    if (!match) {
-      if (opts.shouldThrow ?? true) {
-        if (process.env.NODE_ENV !== 'production') {
-          throw new Error(
-            `Invariant failed: Could not find ${opts.from ? `an active match from "${opts.from}"` : 'a nearest match!'}`,
-          )
-        }
-
-        invariant()
-      }
-
-      return undefined as any
+    if (match) {
+      const value = field ? match[field] : match
+      return opts.select ? opts.select(value) : value
     }
-
-    return (opts.select ? opts.select(match as any) : match) as any
-  }
-
-  const selector =
+  } else {
+    const source = field ? getMatchFieldStore(matchStore, field) : matchStore
+    // An active match can itself have undefined loader data.
+    const absent = field ? missingMatch : undefined
     // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-    useStructuralSharing(opts, router)
-
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
-  const matchSelection = useSelector(matchStore, (match) =>
-    match ? selector(match as any) : dummyMatch,
-  )
-
-  if (matchSelection !== dummyMatch) {
-    return matchSelection as any
+    const select = useStructuralSharing(opts, router)
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- condition is static
+    const result = useSelector(source, (value) =>
+      value === absent ? missingMatch : select(value),
+    )
+    if (result !== missingMatch) {
+      return result
+    }
   }
 
   if (opts.shouldThrow ?? true) {
@@ -192,5 +193,5 @@ export function useMatch<
     invariant()
   }
 
-  return undefined as any
+  return undefined
 }

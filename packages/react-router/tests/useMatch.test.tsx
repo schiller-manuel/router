@@ -15,7 +15,9 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  useLoaderData,
   useMatch,
+  useSearch,
 } from '../src'
 import type { RouteComponent, RouterHistory } from '../src'
 
@@ -99,6 +101,65 @@ describe('useMatch', () => {
       expect(postsTitle).toBeInTheDocument()
       expect(select).toHaveBeenCalled()
     })
+  })
+
+  test('skips search selectors on a sibling navigation and updates both readers on a search change', async () => {
+    const select = vi.fn((search: Record<string, unknown>) => ({
+      page: Number(search.page ?? 1),
+    }))
+
+    function Page() {
+      const { page } = useSearch({ strict: false, select })
+      return <span>Page {page}</span>
+    }
+
+    function RootComponent() {
+      return (
+        <>
+          <Page />
+          <Page />
+          <Link to="/posts" search={{ page: 2 }}>
+            Next page
+          </Link>
+          <Outlet />
+        </>
+      )
+    }
+
+    setup({ RootComponent })
+    expect(await screen.findAllByText('Page 1')).toHaveLength(2)
+    select.mockClear()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Posts' }))
+    expect(await screen.findByText('PostsTitle')).toBeInTheDocument()
+    expect(select).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
+    expect(await screen.findAllByText('Page 2')).toHaveLength(2)
+  })
+
+  test('distinguishes undefined loader data from a departed match', async () => {
+    function RootComponent() {
+      const label = useLoaderData({
+        from: '/',
+        select: (data) => (data === undefined ? 'No data' : 'Data'),
+      })
+      return (
+        <>
+          <span>{label}</span>
+          <Outlet />
+        </>
+      )
+    }
+
+    setup({ RootComponent })
+    expect(await screen.findByText('No data')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Posts' }))
+    expect(
+      await screen.findByText(
+        'Invariant failed: Could not find an active match from "/"',
+      ),
+    ).toBeInTheDocument()
   })
 
   test('switches subscriptions when the targeted route changes', async () => {
