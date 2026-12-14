@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { createAtom, useSelector } from '@tanstack/react-store'
+import { useSelector } from '@tanstack/react-store'
 import { rootRouteId } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { CatchBoundary } from './CatchBoundary'
@@ -140,22 +140,52 @@ export type UseMatchRouteOptions<
   MaskOptions<TRouter, TMaskFrom, TMaskTo> &
   MatchRouteOptions
 
-// Share just the matching inputs, not the full locations or match data.
+// Subscribe directly: the router may use a different copy of TanStack Store.
 function createMatchRouteStore({
   location,
   resolvedLocation,
   status,
 }: AnyRouter['stores']) {
-  const snapshot = createAtom(
-    () =>
-      [location.get().href, resolvedLocation.get()?.href, status.get()] as const,
-    {
-      compare: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2],
-    },
-  )
+  const listeners = new Set<() => void>()
+  const unsubscribes: Array<() => void> = []
+  const notify = () => listeners.forEach((listener) => listener())
+  let snapshot: [string, string | undefined, string] | undefined
+
   return {
-    get: snapshot.get,
-    subscribe: (notify: () => void) => snapshot.subscribe(notify).unsubscribe,
+    get() {
+      // Read through even between render and subscription, or after a remount.
+      const href = location.get().href
+      const resolvedHref = resolvedLocation.get()?.href
+      const currentStatus = status.get()
+      if (
+        !snapshot ||
+        snapshot[0] !== href ||
+        snapshot[1] !== resolvedHref ||
+        snapshot[2] !== currentStatus
+      ) {
+        snapshot = [href, resolvedHref, currentStatus]
+      }
+      return snapshot
+    },
+    subscribe(listener: () => void) {
+      if (!listeners.size) {
+        unsubscribes.push(
+          location.subscribe(notify).unsubscribe,
+          resolvedLocation.subscribe(notify).unsubscribe,
+          status.subscribe(notify).unsubscribe,
+        )
+      }
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size) {
+          for (const unsubscribe of unsubscribes) {
+            unsubscribe()
+          }
+          unsubscribes.length = 0
+        }
+      }
+    },
   }
 }
 

@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { useMemo } from 'react'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
   act,
@@ -9,7 +11,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { createMemoryHistory } from '@tanstack/history'
-import { createControlledPromise } from '@tanstack/router-core'
+import { RouterCore, createControlledPromise } from '@tanstack/router-core'
 import {
   Link,
   Outlet,
@@ -22,6 +24,7 @@ import {
   useMatchRoute,
   useMatches,
 } from '../src'
+import type * as ReactStore from '@tanstack/react-store'
 
 const rootRoute = createRootRoute()
 
@@ -317,6 +320,39 @@ test('useMatchRoute switches routers even at the same location', async () => {
   await act(() => second.navigate({ to: '/invoices' }))
   expect(result.current).not.toBe(replacement)
   expect(result.current({ to: '/invoices' })).toBeTruthy()
+})
+
+test('useMatchRoute follows a router using a separate TanStack Store instance', async () => {
+  // The CommonJS entry point has its own dependency graph, separate from ESM.
+  const store: typeof ReactStore = createRequire(import.meta.url)(
+    '@tanstack/react-store',
+  )
+  const router = new RouterCore(
+    { routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) },
+    () => ({
+      batch: store.batch,
+      createMutableStore: store.createAtom,
+      createReadonlyStore: store.createAtom,
+    }),
+  )
+  await router.load()
+
+  function ActivePage() {
+    const match = useMatchRoute()
+    return useMemo(
+      () => (match({ to: '/invoices' }) ? 'Invoices' : 'Home'),
+      [match],
+    )
+  }
+
+  const view = render(
+    <RouterContextProvider router={router}>
+      <ActivePage />
+    </RouterContextProvider>,
+  )
+  expect(view.container).toHaveTextContent('Home')
+  await act(() => router.navigate({ to: '/invoices' }))
+  expect(view.container).toHaveTextContent('Invoices')
 })
 
 test('legacy notFoundRoute drops a stale parent layout after navigation', async () => {
