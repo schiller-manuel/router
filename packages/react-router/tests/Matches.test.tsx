@@ -287,6 +287,38 @@ test('useMatchRoute callback identity tracks route matching state', async () => 
   expect(result.current).toBe(previous)
 })
 
+test('useMatchRoute switches routers even at the same location', async () => {
+  const makeRouter = () =>
+    createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+  const first = makeRouter()
+  const second = makeRouter()
+  await Promise.all([first.load(), second.load()])
+
+  let router = first
+  const { result, rerender } = renderHook(() => useMatchRoute(), {
+    wrapper: ({ children }) => (
+      <RouterContextProvider router={router}>{children}</RouterContextProvider>
+    ),
+  })
+
+  const initial = result.current
+  router = second
+  rerender()
+  const replacement = result.current
+  expect(replacement).not.toBe(initial)
+
+  await act(() => first.navigate({ to: '/invoices' }))
+  expect(result.current).toBe(replacement)
+  expect(result.current({ to: '/invoices' })).toBe(false)
+
+  await act(() => second.navigate({ to: '/invoices' }))
+  expect(result.current).not.toBe(replacement)
+  expect(result.current({ to: '/invoices' })).toBeTruthy()
+})
+
 test('legacy notFoundRoute drops a stale parent layout after navigation', async () => {
   let legacyLoads = 0
   const root = createRootRoute({ component: Outlet })

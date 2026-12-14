@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { useSelector } from '@tanstack/react-store'
+import { createAtom, useSelector } from '@tanstack/react-store'
 import { rootRouteId } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { CatchBoundary } from './CatchBoundary'
@@ -31,6 +31,12 @@ import type {
 } from '@tanstack/router-core'
 
 declare module '@tanstack/router-core' {
+  // eslint-disable-next-line unused-imports/no-unused-vars
+  interface RouterStores<in out TRouteTree extends AnyRoute> {
+    /** @internal */
+    _matchRoute?: ReturnType<typeof createMatchRouteStore>
+  }
+
   export interface RouteMatchExtensions {
     meta?: Array<React.JSX.IntrinsicElements['meta'] | undefined>
     links?: Array<React.JSX.IntrinsicElements['link'] | undefined>
@@ -134,6 +140,25 @@ export type UseMatchRouteOptions<
   MaskOptions<TRouter, TMaskFrom, TMaskTo> &
   MatchRouteOptions
 
+// Share just the matching inputs, not the full locations or match data.
+function createMatchRouteStore({
+  location,
+  resolvedLocation,
+  status,
+}: AnyRouter['stores']) {
+  const snapshot = createAtom(
+    () =>
+      [location.get().href, resolvedLocation.get()?.href, status.get()] as const,
+    {
+      compare: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2],
+    },
+  )
+  return {
+    get: snapshot.get,
+    subscribe: (notify: () => void) => snapshot.subscribe(notify).unsubscribe,
+  }
+}
+
 /**
  * Create a matcher function for testing locations against route definitions.
  *
@@ -172,6 +197,15 @@ export function useMatchRoute<TRouter extends AnyRouter = RegisteredRouter>(): <
     }
   }
 
+  const { get, subscribe } = (router.stores._matchRoute ??=
+    createMatchRouteStore(router.stores))
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const [href, resolvedHref, status] = React.useSyncExternalStore(
+    subscribe,
+    get,
+    get,
+  )
+
   // eslint-disable-next-line react-hooks/rules-of-hooks
   return React.useCallback(
     (opts) => {
@@ -184,15 +218,8 @@ export function useMatchRoute<TRouter extends AnyRouter = RegisteredRouter>(): <
         includeSearch,
       })
     },
-    [
-      router,
-      // eslint-disable-next-line react-hooks/rules-of-hooks, react-hooks/exhaustive-deps
-      useSelector(router.stores.location, (location) => location.href),
-      // eslint-disable-next-line react-hooks/rules-of-hooks, react-hooks/exhaustive-deps
-      useSelector(router.stores.resolvedLocation, (location) => location?.href),
-      // eslint-disable-next-line react-hooks/rules-of-hooks, react-hooks/exhaustive-deps
-      useSelector(router.stores.status),
-    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- matchRoute reads these from the router
+    [router, href, resolvedHref, status],
   )
 }
 
